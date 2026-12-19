@@ -2,7 +2,6 @@ name: Build APK
 on:
   push:
     branches: [main]
-    paths: ['index.html', '.github/workflows/build.yml']
   workflow_dispatch:
 permissions:
   contents: write
@@ -18,23 +17,32 @@ jobs:
         with:
           distribution: temurin
           java-version: 17
-      - name: Montar o app Android
+      - name: Preparar projeto
         run: |
-          mkdir app && cd app
+          mkdir -p www
+          cp index.html www/index.html
           npm init -y
-          npm i @capacitor/core@6 @capacitor/cli@6 @capacitor/android@6
-          mkdir www && cp ../index.html www/index.html
-          npx cap init "Ragdoll VR" com.linepowl.ragdollvr --web-dir=www
+          npm i @capacitor/core@6 @capacitor/cli@6 @capacitor/android@6 @capacitor/assets@3
+          npx cap init "Ragdoll VR" com.ragdoll.vr --web-dir=www
           npx cap add android
-          M=android/app/src/main/AndroidManifest.xml
-          sed -i 's#</manifest>#<uses-permission android:name="android.permission.CAMERA" /></manifest>#' $M
-          sed -i 's#<activity #<activity android:screenOrientation="sensorLandscape" #' $M
-      - name: Compilar o APK
+      - name: Icone do jogo
         run: |
-          cd app/android
+          mkdir -p assets
+          if [ -f assets/icon-only.png ]; then
+            npx capacitor-assets generate --android --iconBackgroundColor '#16224f' --iconBackgroundColorDark '#16224f' || true
+          fi
+      - name: Permissoes e orientacao
+        run: |
+          M=android/app/src/main/AndroidManifest.xml
+          sed -i 's#<application#<uses-permission android:name="android.permission.CAMERA" />\n    <application#' $M
+          sed -i 's#<activity#<activity android:screenOrientation="sensorLandscape"#' $M
+      - name: Compilar
+        run: |
+          cd android
           chmod +x gradlew
           ./gradlew assembleDebug
-          cp app/build/outputs/apk/debug/app-debug.apk ../../Ragdoll-VR.apk
+      - name: Renomear
+        run: cp android/app/build/outputs/apk/debug/app-debug.apk Ragdoll-VR.apk
       - uses: softprops/action-gh-release@v2
         with:
           tag_name: v${{ github.run_number }}
